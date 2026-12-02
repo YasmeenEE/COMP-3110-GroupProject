@@ -41,14 +41,20 @@ def _main(argv: list[str]) -> int:
     old_raw = _read(args.old_file)
     new_raw = _read(args.new_file)
 
-    if args.show_normalized:
-        print("# Step 1: normalised OLD file:")
-        for i, l in enumerate(preprocess(old_raw), 1):
-            print(f"  {i:>3}: {l}")
-        print("# Step 1: normalised NEW file:")
-        for i, l in enumerate(preprocess(new_raw), 1):
-            print(f"  {i:>3}: {l}")
-        print()
+    if True:
+        def _print_side_by_side(label: str, raw: list[str]) -> None:
+            norm = preprocess(raw)
+            # widen left column enough for the longest original line
+            width = max((len(line) for line in raw), default=0)
+            width = max(width, len("ORIGINAL"))
+            print(f"# Step 1: {label}")
+            print(f"  {'#':>3}  {'ORIGINAL':<{width}}  |  NORMALIZED")
+            for i, (orig, n) in enumerate(zip(raw, norm), 1):
+                print(f"  {i:>3}  {orig:<{width}}  |  {n}")
+            print()
+
+        _print_side_by_side("OLD file (original | normalised):", old_raw)
+        _print_side_by_side("NEW file (original | normalised):", new_raw)
 
     res = detect_unchanged(old_raw, new_raw)
 
