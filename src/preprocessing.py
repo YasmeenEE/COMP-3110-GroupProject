@@ -14,13 +14,16 @@ from __future__ import annotations
 import re
 
 _WS_RE = re.compile(r"\s+")
+# spaces touching punctuation / operators (not between words)
+_SPACE_AROUND_PUNCT_RE = re.compile(r"\s*([^\w\s])\s*")
 
 
 def normalize(line: str) -> str:
     """Normalise a single line (Step 1)."""
-    line = line.lower()            # 1. case fold
-    line = _WS_RE.sub(" ", line)   # 2. collapse internal whitespace
-    return line.strip()            # 3. trim ends
+    line = line.lower()
+    line = _WS_RE.sub(" ", line).strip()
+    line = _SPACE_AROUND_PUNCT_RE.sub(r"\1", line)  # ") ;" -> ");", "+ " -> "+"
+    return line
 
 
 def preprocess(lines: list[str]) -> list[str]:
