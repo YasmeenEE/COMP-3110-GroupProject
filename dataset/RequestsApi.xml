@@ -1,0 +1,42 @@
+<TEST NAME="TEST1" FILE="api.py">
+<!-- Source: https://github.com/psf/requests/commit/00f066a467901bdbb107396c015c17275fb59cc6 -->
+<!-- Version 1 = parent of that commit, version 2 = that commit -->
+
+ <VERSION NUMBER="1" CHECKED="TRUE">
+    <LOCATION ORIG="14" NEW="14" />
+    <LOCATION ORIG="15" NEW="15" />
+    <LOCATION ORIG="19" NEW="19" />
+    <LOCATION ORIG="21" NEW="21" />
+    <LOCATION ORIG="56" NEW="56" />
+    <LOCATION ORIG="68" NEW="68" />
+    <LOCATION ORIG="69" NEW="69" />
+    <LOCATION ORIG="88" NEW="88" />
+    <LOCATION ORIG="89" NEW="89" />
+    <LOCATION ORIG="131" NEW="131" />
+ </VERSION>
+
+ <VERSION NUMBER="2" CHECKED="TRUE">
+    <LOCATION ORIG="14" NEW="-1" TYPE="deleted" />
+    <LOCATION ORIG="15" NEW="14" TYPE="same" />
+    <LOCATION ORIG="19" NEW="18" TYPE="modified" />
+    <LOCATION ORIG="21" NEW="20" TYPE="split">
+      <ALT NEW="21" />
+    </LOCATION>
+    <LOCATION ORIG="56" NEW="58" TYPE="split">
+      <ALT NEW="59" />
+      <ALT NEW="60" />
+    </LOCATION>
+    <LOCATION ORIG="68" NEW="73" TYPE="split">
+      <ALT NEW="74" />
+      <ALT NEW="75" />
+    </LOCATION>
+    <LOCATION ORIG="69" NEW="75" TYPE="merged" />
+    <LOCATION ORIG="88" NEW="98" TYPE="split">
+      <ALT NEW="99" />
+    </LOCATION>
+    <LOCATION ORIG="89" NEW="99" TYPE="split">
+      <ALT NEW="100" />
+    </LOCATION>
+    <LOCATION ORIG="131" NEW="168" TYPE="merged" />
+ </VERSION>
+</TEST>

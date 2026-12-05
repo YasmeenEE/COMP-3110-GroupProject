@@ -1,0 +1,30 @@
+<TEST NAME="TEST4" FILE="index.js">
+<!-- Source: https://github.com/expressjs/express/commit/691181517117e0784493a8f877beb593923577b5 -->
+<!-- Version 1 = parent of that commit, version 2 = that commit -->
+
+ <VERSION NUMBER="1" CHECKED="TRUE">
+    <LOCATION ORIG="6" NEW="6" />
+    <LOCATION ORIG="166" NEW="166" />
+    <LOCATION ORIG="171" NEW="171" />
+    <LOCATION ORIG="182" NEW="182" />
+    <LOCATION ORIG="187" NEW="187" />
+    <LOCATION ORIG="189" NEW="189" />
+    <LOCATION ORIG="191" NEW="191" />
+    <LOCATION ORIG="194" NEW="194" />
+    <LOCATION ORIG="215" NEW="215" />
+    <LOCATION ORIG="319" NEW="319" />
+ </VERSION>
+
+ <VERSION NUMBER="2" CHECKED="TRUE">
+    <LOCATION ORIG="6" NEW="7" TYPE="same" />
+    <LOCATION ORIG="166" NEW="169" TYPE="same" />
+    <LOCATION ORIG="171" NEW="174" TYPE="modified" />
+    <LOCATION ORIG="182" NEW="189" TYPE="moved" />
+    <LOCATION ORIG="187" NEW="195" TYPE="modified" />
+    <LOCATION ORIG="189" NEW="184" TYPE="moved" />
+    <LOCATION ORIG="191" NEW="-1" TYPE="deleted" />
+    <LOCATION ORIG="194" NEW="204" TYPE="reindented" />
+    <LOCATION ORIG="215" NEW="225" TYPE="reindented" />
+    <LOCATION ORIG="319" NEW="342" TYPE="modified" />
+ </VERSION>
+</TEST>

@@ -1,0 +1,32 @@
+<TEST NAME="TEST2" FILE="models.py">
+<!-- Source: https://github.com/psf/requests/commit/428fc9c0bd889eb673fcfe0803e7eab0e3712ea6 -->
+<!-- Version 1 = parent of that commit, version 2 = that commit -->
+
+ <VERSION NUMBER="1" CHECKED="TRUE">
+    <LOCATION ORIG="264" NEW="264" />
+    <LOCATION ORIG="266" NEW="266" />
+    <LOCATION ORIG="330" NEW="330" />
+    <LOCATION ORIG="331" NEW="331" />
+    <LOCATION ORIG="383" NEW="383" />
+    <LOCATION ORIG="400" NEW="400" />
+    <LOCATION ORIG="414" NEW="414" />
+    <LOCATION ORIG="418" NEW="418" />
+    <LOCATION ORIG="486" NEW="486" />
+    <LOCATION ORIG="500" NEW="500" />
+ </VERSION>
+
+ <VERSION NUMBER="2" CHECKED="TRUE">
+    <LOCATION ORIG="264" NEW="264" TYPE="same" />
+    <LOCATION ORIG="266" NEW="-1" TYPE="deleted" />
+    <LOCATION ORIG="330" NEW="297" TYPE="moved" />
+    <LOCATION ORIG="331" NEW="298" TYPE="moved" />
+    <LOCATION ORIG="383" NEW="388" TYPE="reindented" />
+    <LOCATION ORIG="400" NEW="405" TYPE="reindented" />
+    <LOCATION ORIG="414" NEW="-1" TYPE="deleted" />
+    <LOCATION ORIG="418" NEW="416" TYPE="reindented" />
+    <LOCATION ORIG="486" NEW="481" TYPE="moved" />
+    <LOCATION ORIG="500" NEW="495" TYPE="split">
+      <ALT NEW="496" />
+    </LOCATION>
+ </VERSION>
+</TEST>

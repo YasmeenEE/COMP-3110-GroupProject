@@ -1,0 +1,30 @@
+<TEST NAME="TEST3" FILE="ProtoTypeAdapter.java">
+<!-- Source: https://github.com/google/gson/commit/5187808233eff87bd2c8cc582d5ef545f755a5e5 -->
+<!-- Version 1 = parent of that commit, version 2 = that commit -->
+
+ <VERSION NUMBER="1" CHECKED="TRUE">
+    <LOCATION ORIG="42" NEW="42" />
+    <LOCATION ORIG="197" NEW="197" />
+    <LOCATION ORIG="198" NEW="198" />
+    <LOCATION ORIG="266" NEW="266" />
+    <LOCATION ORIG="267" NEW="267" />
+    <LOCATION ORIG="297" NEW="297" />
+    <LOCATION ORIG="298" NEW="298" />
+    <LOCATION ORIG="310" NEW="310" />
+    <LOCATION ORIG="318" NEW="318" />
+    <LOCATION ORIG="329" NEW="329" />
+ </VERSION>
+
+ <VERSION NUMBER="2" CHECKED="TRUE">
+    <LOCATION ORIG="42" NEW="-1" TYPE="deleted" />
+    <LOCATION ORIG="197" NEW="196" TYPE="merged" />
+    <LOCATION ORIG="198" NEW="196" TYPE="merged" />
+    <LOCATION ORIG="266" NEW="-1" TYPE="deleted" />
+    <LOCATION ORIG="267" NEW="264" TYPE="reindented" />
+    <LOCATION ORIG="297" NEW="294" TYPE="merged" />
+    <LOCATION ORIG="298" NEW="294" TYPE="merged" />
+    <LOCATION ORIG="310" NEW="306" TYPE="reindented" />
+    <LOCATION ORIG="318" NEW="-1" TYPE="deleted" />
+    <LOCATION ORIG="329" NEW="314" TYPE="same" />
+ </VERSION>
+</TEST>
