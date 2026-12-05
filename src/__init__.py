@@ -4,7 +4,7 @@ LHDiff tracks lines between versions of a file.
     Step 1: src.preprocessing
     Step 2: src.detect_unchanged
     Step 3: src.generate_candidates (SimHash + Hamming, top k=15)
-    Step 4: src.match_candidates (textual similarity on candidates)
+    Step 4: src.resolve_conflicts
 
 Public API imports:
     normalize, preprocess                         -- Step 1

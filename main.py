@@ -85,8 +85,14 @@ def _main(argv: list[str]) -> int:
 
     print("\n# Step 4: similarity matches (old-new):")
     print(_format_pairs(similarity_matches) or "  (none)")
+    # Display all old lines, using -1 for unmatched lines.
     print("\n# Final mapping (old-new):")
-    print(res.format_mapping() or "  (none)")
+    print(f"{'Old file line':<20}{'New file line'}")
+
+    for old_no in range(1, len(old_raw) + 1):
+        new_no = res.mapping.get(old_no, -1)
+        print(f"{old_no:<20}{new_no}")
+
     print("\n# Still unmatched (old / deleted):")
     print("  " + (", ".join(map(str, still_left)) or "(empty)"))
     print("# Still unmatched (new / added):")
