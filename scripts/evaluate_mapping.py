@@ -1,16 +1,22 @@
 """
 Evaluate the LHDiff line mapper (Steps 1-5) against XML ground-truth oracles.
 
-Run from the repository root (both datasets, summary table):
-    python scripts/evaluate_mapping.py
+Pass one or more dataset folders; each is scored and a Combined row is added
+when more than one folder is given:
 
-Single dataset:
-    python scripts/evaluate_mapping.py --dataset datasets/provided/eclipseTest \
-        --name "Provided dataset"
-    python scripts/evaluate_mapping.py --dataset dataset --name "New dataset"
+    python scripts/evaluate_mapping.py datasets/provided/eclipseTest dataset
+    python scripts/evaluate_mapping.py path/to/ds1 path/to/ds2 path/to/ds3
+
+Optional display names (same order as folders):
+
+    python scripts/evaluate_mapping.py datasets/provided/eclipseTest dataset \
+        --name "Provided dataset" --name "New dataset"
+
+Default with no folders: provided eclipseTest + custom dataset/.
 
 Detailed per-dataset breakdown:
-    python scripts/evaluate_mapping.py --detailed
+
+    python scripts/evaluate_mapping.py datasets/provided/eclipseTest dataset --detailed
 
 Dataset layout (eclipseTest / custom format):
     Name.xml          ground truth, one <VERSION NUMBER="k"> per version
@@ -271,18 +277,48 @@ def report(rows: list[dict], name: str) -> str:
     return "\n".join(out)
 
 
+def _default_label(path: Path) -> str:
+    """Friendly label for known project folders; otherwise use the folder name."""
+    resolved = path.resolve()
+    if resolved.name == "eclipseTest" or resolved.as_posix().endswith(
+        "/datasets/provided/eclipseTest"
+    ):
+        return "Provided dataset"
+    if resolved.name == "dataset":
+        return "New dataset"
+    return path.name
+
+
 def main(argv: list[str]) -> int:
     root = Path(__file__).resolve().parents[1]
-    provided = root / "datasets/provided/eclipseTest"
-    new_dataset = root / "dataset"
+    defaults = [
+        root / "datasets/provided/eclipseTest",
+        root / "dataset",
+    ]
 
-    p = argparse.ArgumentParser(description=__doc__.split("\n")[1])
-    p.add_argument(
-        "--dataset",
-        type=Path,
-        help="evaluate only this dataset directory (default: both provided + new)",
+    p = argparse.ArgumentParser(
+        description=__doc__.split("\n")[1],
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "examples:\n"
+            "  python scripts/evaluate_mapping.py\n"
+            "  python scripts/evaluate_mapping.py datasets/provided/eclipseTest dataset\n"
+            "  python scripts/evaluate_mapping.py ds1 ds2 ds3 --name A --name B --name C\n"
+        ),
     )
-    p.add_argument("--name", default=None, help="label used with --dataset")
+    p.add_argument(
+        "datasets",
+        nargs="*",
+        type=Path,
+        help="one or more dataset folders (default: provided eclipseTest + dataset/)",
+    )
+    p.add_argument(
+        "--name",
+        action="append",
+        dest="names",
+        default=[],
+        help="display name for a dataset; repeat once per folder, in the same order",
+    )
     p.add_argument(
         "--detailed",
         action="store_true",
@@ -290,40 +326,42 @@ def main(argv: list[str]) -> int:
     )
     args = p.parse_args(argv)
 
-    # Single-dataset mode (legacy / focused runs)
-    if args.dataset is not None:
-        name = args.name or args.dataset.name
-        rows = evaluate(args.dataset)
-        if not rows:
-            print("no ground-truth mappings found", file=sys.stderr)
-            return 1
-        print(summary_table([(name, rows)]))
-        if args.detailed:
-            print()
-            print(report(rows, name))
-        return 0
+    folders = list(args.datasets) if args.datasets else defaults
+    if args.names and len(args.names) != len(folders):
+        p.error(
+            f"--name was given {len(args.names)} time(s) but {len(folders)} dataset "
+            f"folder(s) were provided; use one --name per folder"
+        )
 
-    # Default: both datasets + combined row
-    provided_rows = evaluate(provided)
-    new_rows = evaluate(new_dataset)
-    if not provided_rows and not new_rows:
+    labels = args.names or [_default_label(path) for path in folders]
+    sections: list[tuple[str, list[dict]]] = []
+    for label, folder in zip(labels, folders):
+        if not folder.is_dir():
+            print(f"skip {folder}: not a directory", file=sys.stderr)
+            continue
+        rows = evaluate(folder)
+        if not rows:
+            print(f"skip {folder}: no ground-truth mappings found", file=sys.stderr)
+            continue
+        sections.append((label, rows))
+
+    if not sections:
         print("no ground-truth mappings found", file=sys.stderr)
         return 1
 
-    combined = provided_rows + new_rows
-    print(summary_table([
-        ("Provided dataset", provided_rows),
-        ("New dataset", new_rows),
-        ("Combined dataset", combined),
-    ]))
+    summary_sections = list(sections)
+    if len(sections) > 1:
+        combined: list[dict] = []
+        for _, rows in sections:
+            combined.extend(rows)
+        summary_sections.append(("Combined dataset", combined))
+
+    print(summary_table(summary_sections))
 
     if args.detailed:
-        if provided_rows:
+        for label, rows in sections:
             print()
-            print(report(provided_rows, "Provided dataset"))
-        if new_rows:
-            print()
-            print(report(new_rows, "New dataset"))
+            print(report(rows, label))
     return 0
 
 
