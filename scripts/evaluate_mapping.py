@@ -119,19 +119,28 @@ def fmt(targets: frozenset[int]) -> str:
 
 # ---------------------------------------------------------------- evaluate
 
+def find_version_file(dataset: Path, name: str, version: int) -> Path | None:
+    """Locate Name_k.* source files (any language; ignore the XML oracle)."""
+    matches = [
+        p for p in dataset.glob(f"{name}_{version}.*")
+        if p.suffix.lower() != ".xml"
+    ]
+    return matches[0] if matches else None
+
+
 def evaluate(dataset: Path) -> list[dict]:
     rows = []
     for xml_path in sorted(dataset.glob("*.xml"), key=lambda p: p.stem.lower()):
         name = xml_path.stem
-        orig_file = dataset / f"{name}_1.java"
-        if not orig_file.exists():
-            print(f"skip {name}: no {orig_file.name}", file=sys.stderr)
+        orig_file = find_version_file(dataset, name, 1)
+        if orig_file is None:
+            print(f"skip {name}: no {name}_1.* source file", file=sys.stderr)
             continue
         old = read_lines(orig_file)
         for version, locs in sorted(read_oracle(xml_path).items()):
-            new_file = dataset / f"{name}_{version}.java"
-            if not new_file.exists():
-                print(f"skip {name} v{version}: no {new_file.name}", file=sys.stderr)
+            new_file = find_version_file(dataset, name, version)
+            if new_file is None:
+                print(f"skip {name} v{version}: no {name}_{version}.*", file=sys.stderr)
                 continue
             new = read_lines(new_file)
             mapping, step = map_lines(old, new)

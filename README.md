@@ -1,129 +1,8 @@
-# LHDiff - Steps 1–5
+# COMP-3110 — LHDiff Line Tracking
 
-This is our COMP 3110 project. We are using Python to compare two versions of a file and find which lines in the old file match lines in the new file.
+Python implementation of **LHDiff**: compare two versions of a file, map corresponding lines, evaluate accuracy on datasets, and (optionally) trace bug-fix lines backward through Git history to find candidate bug-introducing changes.
 
-We have implemented all five steps of LHDiff.
-
-## Step 1: Preprocessing
-
-Prepare each line before comparing:
-
-- Lowercase all letters
-- Collapse extra whitespace to a single space
-- Trim leading/trailing spaces
-
-Example:
-
-Before: `FileReader fr = new FileReader(path);`
-
-After: `filereader fr = new filereader(path);`
-
-Code: `src/preprocessing.py`
-
-## Step 2: Detect Unchanged Lines
-
-Compare normalized files with Python's `difflib.SequenceMatcher`.
-
-Results:
-
-- **Mapping:** exact unchanged matches (`old-new`)
-- **Left list:** old lines still unresolved
-- **Right list:** new lines still unresolved
-
-Code: `src/detect_unchanged.py`
-
-## Step 3: Generate Candidate List (SimHash)
-
-For each unmatched old line, rank possible new-line matches without using Levenshtein:
-
-1. Build a 32-bit SimHash fingerprint of the line **content**
-2. Build separate SimHash fingerprints for **upper** and **lower** context (up to 4 lines each)
-3. Compare old/new fingerprints with Hamming distance (XOR + bit count)
-4. Convert distances to similarity and combine with the 60/40 weights:
-
-```text
-content_sim = 1 - Hamming(content) / 32
-context_sim = average of above↔above and below↔below similarities
-score       = 0.6 * content_sim + 0.4 * context_sim
-```
-
-5. Keep the top **k=15** candidates per old line (or all if fewer than 15)
-
-Empty / punctuation-only context regions are ignored so they do not inflate scores. Upper and lower context stay distinct.
-
-Code:
-
-- `src/simhash_util.py` — SimHash + Hamming distance
-- `src/context_extractor.py` — above/below context windows
-- `src/generate_candidates.py` — candidate ranking
-
-## Step 4: Resolve Conflicts
-
-For each old line, score only its Step 3 candidates with **textual** similarity (not SimHash):
-
-```text
-combined = 0.6 * content_similarity + 0.4 * context_similarity
-```
-
-- Content similarity: RapidFuzz ratio
-- Context similarity: TF-IDF cosine on above/below regions separately
-
-Keep the best one-to-one matches that clear the threshold (default `0.45`).
-
-Code:
-
-- `src/similarity.py` — content similarity
-- `src/context_similarity.py` — context similarity
-- `src/match_candidates.py` — conflict resolution
-
-## Step 5: Detect Line Splits and Merges
-
-A **split** is one old line broken over several new lines. A **merge** is several old lines joined into one new line. Step 5 only uses lines left unmatched by Steps 2–4.
-
-Lines are compared with all whitespace removed, using normalized Levenshtein:
-
-```text
-similarity = 1 - Levenshtein(old, joined) / max(len(old), len(joined))
-```
-
-For each unmatched old line, each unmatched new line is tried as the start of a group, in two ways:
-
-- **Best length:** join the next 1, 2, 3… lines and keep the group that scores highest
-- **Pieces in order:** each line must match the next part of the old line; up to 2 lines that don't fit (e.g. an added comment) are skipped and left unmatched
-
-The higher-scoring group is kept if it has 2+ lines and scores above `0.8`. A line holding only closing brackets (like `)`) right after the group is added while brackets are still open.
-
-- A Step 4 match can be grown into a split, since Step 4 may match just the first piece
-- If two groups want the same line, the higher score wins
-- Merges are found by running the same detection with the two files swapped
-
-Examples:
-
-- Split (slide 42): `L40 -> {R20, R21, R22}`
-- Merge: `{L2, L3} -> R2`
-
-Code: `src/detect_line_split.py`
-
-## Project Files
-
-- `src/preprocessing.py` — Step 1
-- `src/detect_unchanged.py` — Step 2
-- `src/simhash_util.py` — SimHash helpers
-- `src/context_extractor.py` — context windows
-- `src/generate_candidates.py` — Step 3
-- `src/similarity.py` — content similarity (Step 4)
-- `src/context_similarity.py` — context similarity (Step 4)
-- `src/match_candidates.py` — Step 4
-- `src/detect_line_split.py` — Step 5 (splits and merges)
-- `src/__init__.py` — package exports
-- `main.py` — CLI entry point
-- `examples/` — sample old/new files
-- `requirements.txt` — dependencies
-- `README.md` — this file
-
-## Setup
-
-Requires Python 3.10+.
+Requires **Python 3.10+** and Git (for Task 3).
 
 ```bash
 cd COMP-3110-GroupProject
@@ -132,157 +11,245 @@ source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-Dependencies: `rapidfuzz`, `scikit-learn`
+Dependencies: `rapidfuzz`, `scikit-learn`.
 
-## How to Run
+---
 
-```bash
-python main.py examples/filereader_old.txt examples/filereader_new.txt
-```
+## Project overview (3 tasks)
 
-Example output:
+| Task | Goal | Entry points |
+|------|------|----------------|
+| **1** | Implement LHDiff (Steps 1–5 + output) | `main.py`, `src/` |
+| **2** | Dataset + accuracy evaluation | `dataset/`, `datasets/provided/eclipseTest/`, `scripts/evaluate_mapping.py` |
+| **3** | Identify bug-introducing changes | `bug_tracker.py`, `src/bug_tracking/` |
+
+---
+
+## Task 1: Implement LHDiff
+
+Pipeline (orchestrated by `main.py` and reused by `src/line_mapping.py`):
 
 ```text
-# Step 2: unchanged lines (old-new):
-1-1
-2-3
-4-5
-7-9
-
-# Left list (old lines to resolve):
-  3, 5, 6, 8
-# Right list (new lines to resolve):
-  2, 4, 6, 7, 8
-
-# Step 3: SimHash candidate list (new_line(score), best first):
-  old 3: 4(0.731), 6(0.556), 2(0.512), 7(0.431), 8(0.400)
-  old 5: 6(0.812), 4(0.688), 7(0.600), 2(0.556), 8(0.475)
-  old 6: 7(0.738), 6(0.500), 8(0.463), 2(0.425), 4(0.406)
-  old 8: 8(0.788), 6(0.537), 2(0.438), 7(0.400), 4(0.344)
-
-# Step 4: similarity matches (old-new):
-3-4
-5-6
-6-7
-
-# Step 5: line splits (old line -> new lines):
-  (none)
-
-# Step 5: line merges (old lines -> new line):
-  (none)
-
-# Final mapping (old-new):
-1-1
-2-3
-3-4
-4-5
-5-6
-6-7
-7-9
-
-# Still unmatched (old / deleted):
-  8
-# Still unmatched (new / added):
-  2, 8
+old_file / new_file
+        │
+        ▼
+ Step 1  preprocess / normalize          src/preprocessing.py
+        │
+        ▼
+ Step 2  detect unchanged / left / right src/detect_unchanged.py
+        │
+        ▼
+ Step 3  top-15 SimHash candidates       src/generate_candidates.py
+        │                                 (+ simhash_util, context_extractor)
+        ▼
+ Step 4  resolve conflicts (threshold)   src/resolve_conflicts.py
+        │                                 (+ context_similarity; RapidFuzz path in match_candidates)
+        ▼
+ Step 5  line splits / merges            src/detect_line_split.py
+        │
+        ▼
+ Output  old ↔ new line mapping          main.py / line_mapping.map_lines
 ```
 
-`2-3` means old line 2 matches new line 3. In Step 3, `old 3: 4(0.731)` means new line 4 is the best SimHash candidate for old line 3 with score 0.731.
+### Step → file → function map
 
-Line split example (slide 41):
+| # | Requirement | File(s) | Key functions / symbols |
+|---|-------------|---------|-------------------------|
+| **1** | Preprocessing: lowercase, collapse spaces, strip formatting noise | `src/preprocessing.py` | `normalize()`, `preprocess()` |
+| **2** | Diff → unchanged / added / deleted / modified | `src/detect_unchanged.py` | `detect_unchanged()`, `Step2Result` (`mapping`, `left_list`, `right_list`) |
+| **3** | Candidate list (content + context), keep top **15** | `src/generate_candidates.py` | `generate_candidates()`, `Candidate`, `CandidateListResult`, `CANDIDATE_K = 15` |
+| **3** | SimHash + Hamming similarity | `src/simhash_util.py` | `simhash()`, `hamming_distance()`, `hamming_similarity()` |
+| **3** | Above/below context windows (default 4 lines) | `src/context_extractor.py` | `extract_context()`, `region_text()`, `is_empty_region()` |
+| **4** | Resolve conflicts with combined similarity + threshold | `src/resolve_conflicts.py` | `resolve_conflicts()`, `combined_similarity()`, `calculate_text_similarity()` (Levenshtein), `THRESHOLD = 0.45` |
+| **4** | Cosine context similarity (TF-IDF) | `src/context_similarity.py` | `calculate_context_similarity()` |
+| **4** | Alternate RapidFuzz content path (legacy / helper) | `src/similarity.py`, `src/match_candidates.py` | `calculate_content_similarity()`, `match_changed_lines()` |
+| **5** | Detect line splits (1 old → many new) and merges | `src/detect_line_split.py` | `detect_line_splits()`, `detect_line_merges()`, `similarity()` (normalized Levenshtein), `SPLIT_THRESHOLD = 0.8` |
+| **6** | Print / return final mapping | `main.py`, `src/line_mapping.py` | `_main()`, `_format_final()`, `map_lines()` |
+
+**Metric placement note:** assignment text groups Levenshtein, Cosine, and SimHash under candidate generation. In this repo:
+
+- **Step 3** ranks candidates with **SimHash** only (`0.6 * content + 0.4 * context`).
+- **Step 4** rescores those candidates with **Levenshtein** content similarity and **TF-IDF cosine** context similarity (same 60/40 weights; keep matches ≥ `0.45`).
+- **Step 5** uses **normalized Levenshtein** on compacted (whitespace-stripped) text for splits/merges.
+
+### Run Task 1
 
 ```bash
+# Full Steps 1–5 on sample files
+python main.py examples/filereader_old.txt examples/filereader_new.txt
+
+# Line-split example
 python main.py examples/linesplit_old.txt examples/linesplit_new.txt
-```
 
-Step 5 finds `L1 -> {R1, R2, R3}`.
-
-Show normalized lines (Step 1):
-
-```bash
+# Also print Step 1 normalized lines (original | normalized)
 python main.py examples/filereader_old.txt examples/filereader_new.txt --show-normalized
 ```
 
-### Steps 1–3 only
+Output includes unchanged pairs (`old-new`), left/right unresolved lists, top SimHash candidates, Step 4 matches, splits/merges, and the final mapping table.
 
-```python
-from src import detect_unchanged, generate_candidates
-
-old = open("examples/filereader_old.txt").read().splitlines()
-new = open("examples/filereader_new.txt").read().splitlines()
-
-res = detect_unchanged(old, new)
-cands = generate_candidates(old, new, res.left_list, res.right_list)
-
-print(res.format_mapping())
-print(cands.format())
-```
-
-## Using the Code
+**Library usage:**
 
 ```python
 from src import (
-    preprocess,
     detect_unchanged,
     generate_candidates,
     resolve_conflicts,
     detect_line_splits,
     detect_line_merges,
 )
+from src.line_mapping import map_lines
 
-old_lines = [...]
-new_lines = [...]
+old = open("examples/filereader_old.txt").read().splitlines()
+new = open("examples/filereader_new.txt").read().splitlines()
 
-res = detect_unchanged(old_lines, new_lines)
-candidates = generate_candidates(
-    old_lines, new_lines, res.left_list, res.right_list
-)
-matches = resolve_conflicts(old_lines, new_lines, candidates=candidates)
+# One-shot mapping (Steps 1–5; returns {old_line: [new_line(s)]})
+print(map_lines(old, new))
 
+# Or step by step:
+res = detect_unchanged(old, new)
+cands = generate_candidates(old, new, res.left_list, res.right_list)
+matches = resolve_conflicts(old, new, candidates=cands)
 still_left = [o for o in res.left_list if o not in matches]
 still_right = [n for n in res.right_list if n not in matches.values()]
-splits = detect_line_splits(
-    old_lines, new_lines, still_left, still_right, step4_matches=matches
-)
-
-# Merges use the lines the splits didn't take
-used = {n for group in splits.values() for n in group}
-merges = detect_line_merges(
-    old_lines, new_lines,
-    [o for o in still_left if o not in splits],
-    [n for n in still_right if n not in used],
-)
+splits = detect_line_splits(old, new, still_left, still_right, step4_matches=matches)
 ```
 
-## Next Steps
+Public exports are listed in `src/__init__.py`. Detailed Step 1–3 notes: `TASK1_IMPLEMENTATION_MAP.md`.
 
-Still to do (project goals, slides 53–55):
+---
 
-- **Goal 2:** Evaluate the tool on a new dataset of at least 25 files, plus the old dataset
-- **Goal 3:** Evaluate the bug-history extension below on additional real bug fixes
+## Task 2: Dataset and evaluation
 
-## Bug-tracking extension
+| Requirement | Where it lives |
+|-------------|----------------|
+| Collect real-world source files | `dataset/` (custom pairs from requests, gson, express, cJSON) and `datasets/provided/eclipseTest/` (instructor Eclipse/Java set) |
+| Create modifications | Real commits recorded in `dataset/README.md` (splits, merges, moves, deletes, renames, re-indents) |
+| Ground truth (manual line mappings) | `dataset/*.xml` and `datasets/provided/eclipseTest/*.xml` (`ORIG` / `NEW` / optional `<ALT>` for splits) |
+| Run evaluation | `scripts/evaluate_mapping.py` → runs Steps 1–5 via local `map_lines()` |
+| Measure accuracy | `classify()`, `tally()`, `report()` — correct vs incorrect; error buckets: missed, spurious, wrong line, split mismatch |
+| Compare vs other tools | Results discussion in `docs/EVALUATION.md`; bug-tracking synthetic compare vs `git blame` in `scripts/evaluate_bug_tracking.py` |
 
-Identify likely bug-fix commits and trace their changed old lines to candidate
-bug-introducing changes using Git history and the complete Steps 1–5 mapper:
+### Scoring (evaluator)
+
+For each ground-truth `<LOCATION>`:
+
+- **correct** — predicted new-line set equals expected (`NEW` + any `<ALT>`; `-1` = deleted)
+- **missed** — tool predicted deleted (`-1`) but the line still exists *(related to “eliminated”)*
+- **spurious** — tool mapped a line that ground truth marks deleted
+- **wrong line / split mismatch** — mapped, but to the wrong target(s) *(related to “changed”)*
+
+```text
+Accuracy (%) = correct mappings / total ground-truth mappings × 100
+```
+
+### Run Task 2
 
 ```bash
+# Provided Eclipse dataset (default)
+python scripts/evaluate_mapping.py
+
+# Same dataset, explicit path/name
+python scripts/evaluate_mapping.py \
+  --dataset datasets/provided/eclipseTest \
+  --name "Provided dataset"
+
+# Custom multi-language dataset
+python scripts/evaluate_mapping.py \
+  --dataset dataset \
+  --name "Custom dataset"
+
+# Spot-check one pair with the CLI mapper
+python main.py dataset/RequestsApi_1.py dataset/RequestsApi_2.py
+```
+
+Write-up of provided-dataset accuracy and error analysis: [`docs/EVALUATION.md`](docs/EVALUATION.md).  
+Custom dataset design notes: [`dataset/README.md`](dataset/README.md).
+
+---
+
+## Task 3: Identify bug-introducing changes
+
+SZZ-style extension: find likely **bug-fix** commits, take fixed lines, track them **backward** with LHDiff (`map_lines`), and report candidate **bug-introducing** commits.
+
+| Requirement | File(s) | Key functions |
+|-------------|---------|---------------|
+| Find bug-fix commits (message heuristics) | `src/bug_tracking/classifier.py` | `classify_fix()`, `FixClassification`, `is_source_path()` |
+| Git history / file snapshots | `src/bug_tracking/git_repository.py` | `GitRepository`, `Commit`, `Change` |
+| Identify fixed / altered lines; trace predecessors | `src/bug_tracking/tracker.py` | `BugTracker.analyze_fix()`, `affected_old_lines()`, `trace()`, `mapping()`, `links()` |
+| LHDiff for version-to-version mapping | `src/line_mapping.py` | `map_lines()` (Steps 1–5) |
+| Optional: verify first failing revision | `src/bug_tracking/verification.py` | `verify_first_failure()` |
+| CLI + report output | `bug_tracker.py` | `main()`, `format_text()` |
+| Tests / synthetic evaluation | `tests/`, `scripts/evaluate_bug_tracking.py` | unittest suite; compare vs basic `git blame` |
+
+### Run Task 3
+
+```bash
+# Scan a repo for likely fix commits (from a ref)
 python bug_tracker.py /path/to/repository --ref main
-python bug_tracker.py /path/to/repository --fix FIX_SHA --format json --output report.json
+python bug_tracker.py /path/to/repository --ref main --limit 200 --format json --output report.json
+
+# Analyze an explicit fix commit
+python bug_tracker.py /path/to/repository --fix FIX_SHA --format json --output reports/fix.json
+
+# Optional regression verification (known-good → first failure)
+python bug_tracker.py /path/to/repository \
+  --fix FIX_SHA \
+  --verify-good GOOD_SHA \
+  --format json --output verified.json \
+  --test-command python /absolute/path/check_bug.py
+
+# Unit tests + synthetic bug-tracking evaluation
 python -m unittest discover -s tests -v
+python -m scripts.evaluate_bug_tracking
 ```
 
-Reports include candidate commits, original affected lines, classification
-reasons, changed-file and line counts, and a record for each altered text line.
-JSON reports also store the historical paths, line mappings, authors, and dates.
-An optional regression test can verify the first failing revision within a
-supplied single-parent history range:
+Example on this repo (import-fix history):
 
 ```bash
-python bug_tracker.py /path/to/repository --fix FIX_SHA --verify-good GOOD_SHA --format json --output verified.json --test-command python /absolute/path/check_bug.py
+python bug_tracker.py . --fix 0f1829b --format json --output reports/import-fix.json
 ```
 
-Line origins remain candidates for review. Verification establishes when the
-supplied test first fails in the selected range; it does not prove that every
-altered line caused the bug. See [the guide](docs/BUG_TRACKING.md) for setup,
-PowerShell commands, report fields, verification, and limits. The earlier
-[repository review](docs/REPOSITORY_REVIEW.md) records the original branch snapshot.
+Full field reference, PowerShell notes, and limits: [`docs/BUG_TRACKING.md`](docs/BUG_TRACKING.md).
+
+---
+
+## Repository layout
+
+```text
+main.py                      Task 1 CLI (Steps 1–5)
+bug_tracker.py               Task 3 CLI
+src/
+  preprocessing.py           Step 1
+  detect_unchanged.py        Step 2
+  generate_candidates.py     Step 3
+  simhash_util.py            SimHash helpers
+  context_extractor.py       Context windows
+  resolve_conflicts.py       Step 4 (primary)
+  match_candidates.py        Step 4 (RapidFuzz helper path)
+  similarity.py              RapidFuzz content similarity
+  context_similarity.py      TF-IDF cosine context
+  detect_line_split.py       Step 5
+  line_mapping.py            Reusable Steps 1–5 API
+  bug_tracking/              Task 3 package
+scripts/
+  evaluate_mapping.py        Task 2 accuracy evaluator
+  evaluate_bug_tracking.py   Task 3 synthetic evaluation
+dataset/                     Custom ground-truth pairs
+datasets/provided/eclipseTest/  Instructor dataset
+examples/                    Small demo old/new files
+tests/                       Unit tests (esp. bug tracking)
+docs/                        Evaluation & bug-tracking write-ups
+requirements.txt
+```
+
+---
+
+## Defaults (useful when reading scores)
+
+| Setting | Value | Defined in |
+|---------|-------|------------|
+| Candidate list size | `15` | `generate_candidates.CANDIDATE_K` |
+| Content / context weights | `0.6` / `0.4` | Steps 3 and 4 |
+| Step 4 match threshold | `0.45` | `resolve_conflicts.THRESHOLD` |
+| Step 5 split/merge threshold | `0.8` | `detect_line_split.SPLIT_THRESHOLD` |
+| Context window | `4` lines above/below | `context_extractor.extract_context` |
