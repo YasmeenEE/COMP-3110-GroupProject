@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 import os
+import re
 import subprocess
 
 
@@ -35,7 +36,7 @@ class GitRepository:
         self.shallow = self.run('rev-parse', '--is-shallow-repository').strip() == 'true'
 
     def run(self, *args: str) -> str:
-        """Use argument arrays, disable external diff/text converters and pagers."""
+        """Run Git without a shell and keep its error messages readable."""
         env = {**os.environ, 'GIT_TERMINAL_PROMPT': '0', 'GIT_PAGER': 'cat',
                'GIT_OPTIONAL_LOCKS': '0', 'GIT_NO_REPLACE_OBJECTS': '1',
                'GIT_CEILING_DIRECTORIES': str(self.path.parent)}
@@ -66,7 +67,11 @@ class GitRepository:
         text = self.run('show', f'{sha}:{path}')
         if '\0' in text:
             raise GitError(f'Binary file: {path}')
-        return tuple(text.splitlines())
+        # Git counts LF-delimited lines, including a final line without a newline.
+        lines = text.split('\n')
+        if lines[-1] == '':
+            lines.pop()
+        return tuple(lines)
 
     @lru_cache(maxsize=512)
     def changes(self, parent: str, sha: str) -> tuple[Change, ...]:
@@ -87,3 +92,46 @@ class GitRepository:
 
     def revisions(self, ref: str, limit: int) -> list[str]:
         return self.run('rev-list', f'--max-count={limit}', self.resolve(ref)).splitlines()
+
+    @lru_cache(maxsize=128)
+    def numstat(self, parent: str, sha: str) -> dict:
+        """Return added/deleted counts, keeping both paths for renames."""
+        fields = self.run(
+            'diff', '--no-ext-diff', '--no-textconv', '--numstat', '-z', '-M',
+            '--diff-algorithm=myers', '--no-indent-heuristic', parent, sha, '--',
+        ).split('\0')
+        result = {}
+        i = 0
+        while i < len(fields) and fields[i]:
+            added, deleted, path = fields[i].split('\t', 2)
+            i += 1
+            if path:
+                old_path = new_path = path
+            else:
+                old_path, new_path = fields[i:i + 2]
+                i += 2
+            result[old_path, new_path] = (
+                None if added == '-' else int(added),
+                None if deleted == '-' else int(deleted),
+            )
+        return result
+
+    @lru_cache(maxsize=128)
+    def changed_lines(self, parent: str, sha: str, old_path: str | None,
+                      new_path: str | None) -> tuple[tuple[int, ...], tuple[int, ...]]:
+        """Read changed line numbers from Git's zero-context patch."""
+        if old_path is None:
+            return (), tuple(range(1, len(self.lines(sha, new_path)) + 1))
+        if new_path is None:
+            return tuple(range(1, len(self.lines(parent, old_path)) + 1)), ()
+        patch = self.run(
+            'diff', '--no-ext-diff', '--no-textconv', '--no-color', '--unified=0',
+            '--diff-algorithm=myers', '--no-indent-heuristic',
+            f'{parent}:{old_path}', f'{sha}:{new_path}', '--',
+        )
+        old_lines, new_lines = [], []
+        for match in re.finditer(r'^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@', patch, re.M):
+            old_start, old_count, new_start, new_count = match.groups()
+            old_lines.extend(range(int(old_start), int(old_start) + int(old_count or 1)))
+            new_lines.extend(range(int(new_start), int(new_start) + int(new_count or 1)))
+        return tuple(old_lines), tuple(new_lines)

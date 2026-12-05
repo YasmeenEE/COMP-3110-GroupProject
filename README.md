@@ -76,19 +76,31 @@ Code:
 - `src/context_similarity.py` — context similarity
 - `src/match_candidates.py` — conflict resolution
 
-## Step 5: Detect Line Splits
+## Step 5: Detect Line Splits and Merges
 
-For each unmapped new line, join the next lines onto it one at a time and compare with an unmapped old line using normalized Levenshtein:
+A **split** is one old line broken over several new lines. A **merge** is several old lines joined into one new line. Step 5 only uses lines left unmatched by Steps 2–4.
+
+Lines are compared with all whitespace removed, using normalized Levenshtein:
 
 ```text
 similarity = 1 - Levenshtein(old, joined) / max(len(old), len(joined))
 ```
 
-- Keep adding lines while the similarity goes up
-- Map the old line to the group if it has 2+ lines and scores above the threshold (default `0.8`)
-- A Step 4 match can be grown into a split, since Step 4 may match just the first piece
+For each unmatched old line, each unmatched new line is tried as the start of a group, in two ways:
 
-Example (slide 42): `L40 -> {R20, R21, R22}`
+- **Best length:** join the next 1, 2, 3… lines and keep the group that scores highest
+- **Pieces in order:** each line must match the next part of the old line; up to 2 lines that don't fit (e.g. an added comment) are skipped and left unmatched
+
+The higher-scoring group is kept if it has 2+ lines and scores above `0.8`. A line holding only closing brackets (like `)`) right after the group is added while brackets are still open.
+
+- A Step 4 match can be grown into a split, since Step 4 may match just the first piece
+- If two groups want the same line, the higher score wins
+- Merges are found by running the same detection with the two files swapped
+
+Examples:
+
+- Split (slide 42): `L40 -> {R20, R21, R22}`
+- Merge: `{L2, L3} -> R2`
 
 Code: `src/detect_line_split.py`
 
@@ -102,7 +114,7 @@ Code: `src/detect_line_split.py`
 - `src/similarity.py` — content similarity (Step 4)
 - `src/context_similarity.py` — context similarity (Step 4)
 - `src/match_candidates.py` — Step 4
-- `src/detect_line_split.py` — Step 5
+- `src/detect_line_split.py` — Step 5 (splits and merges)
 - `src/__init__.py` — package exports
 - `main.py` — CLI entry point
 - `examples/` — sample old/new files
@@ -111,7 +123,7 @@ Code: `src/detect_line_split.py`
 
 ## Setup
 
-Requires Python 3.9+.
+Requires Python 3.10+.
 
 ```bash
 cd COMP-3110-GroupProject
@@ -154,6 +166,9 @@ Example output:
 6-7
 
 # Step 5: line splits (old line -> new lines):
+  (none)
+
+# Step 5: line merges (old lines -> new line):
   (none)
 
 # Final mapping (old-new):
@@ -211,6 +226,7 @@ from src import (
     generate_candidates,
     resolve_conflicts,
     detect_line_splits,
+    detect_line_merges,
 )
 
 old_lines = [...]
@@ -227,6 +243,14 @@ still_right = [n for n in res.right_list if n not in matches.values()]
 splits = detect_line_splits(
     old_lines, new_lines, still_left, still_right, step4_matches=matches
 )
+
+# Merges use the lines the splits didn't take
+used = {n for group in splits.values() for n in group}
+merges = detect_line_merges(
+    old_lines, new_lines,
+    [o for o in still_left if o not in splits],
+    [n for n in still_right if n not in used],
+)
 ```
 
 ## Next Steps
@@ -234,7 +258,7 @@ splits = detect_line_splits(
 Still to do (project goals, slides 53–55):
 
 - **Goal 2:** Evaluate the tool on a new dataset of at least 25 files, plus the old dataset
-- **Goal 3:** Extend the tool to find bug-introducing changes from bug-fix commits
+- **Goal 3:** Evaluate the bug-history extension below on additional real bug fixes
 
 ## Bug-tracking extension
 
@@ -248,7 +272,17 @@ python -m unittest discover -s tests -v
 ```
 
 Reports include candidate commits, original affected lines, classification
-reasons, and history-tracing evidence. Results are candidates for review, not
-proof of bug causation. See [the guide](docs/BUG_TRACKING.md) for the algorithm,
-options, evaluation, and limits, and [the repository review](docs/REPOSITORY_REVIEW.md)
-for branch and integration findings.
+reasons, changed-file and line counts, and a record for each altered text line.
+JSON reports also store the historical paths, line mappings, authors, and dates.
+An optional regression test can verify the first failing revision within a
+supplied single-parent history range:
+
+```bash
+python bug_tracker.py /path/to/repository --fix FIX_SHA --verify-good GOOD_SHA --format json --output verified.json --test-command python /absolute/path/check_bug.py
+```
+
+Line origins remain candidates for review. Verification establishes when the
+supplied test first fails in the selected range; it does not prove that every
+altered line caused the bug. See [the guide](docs/BUG_TRACKING.md) for setup,
+PowerShell commands, report fields, verification, and limits. The earlier
+[repository review](docs/REPOSITORY_REVIEW.md) records the original branch snapshot.

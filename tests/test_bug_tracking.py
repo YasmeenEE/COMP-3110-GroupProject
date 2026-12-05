@@ -215,7 +215,7 @@ class TrackerTests(unittest.TestCase):
         with contextlib.redirect_stdout(output):
             self.assertEqual(main([str(h.path), '--fix', fix, '--format', 'json']), 0)
         report = json.loads(output.getvalue())
-        self.assertEqual(report['schema_version'], 1)
+        self.assertEqual(report['schema_version'], 2)
         self.assertEqual(len(report['fixes']), 1)
         self.assertEqual(before, h.git('status', '--porcelain'))
         self.assertEqual(h.git('rev-parse', 'HEAD'), fix)

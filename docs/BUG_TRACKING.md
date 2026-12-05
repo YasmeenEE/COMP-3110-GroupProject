@@ -1,141 +1,225 @@
-# Bug-introducing change detection
+# Bug history and line tracking
 
-This extension addresses the outline's bug-tracking goal and slides 54–55:
-identify likely bug-fix commits and trace the affected old lines to earlier
-changes that could have introduced the bug. It uses the group's complete
-Steps 1–5 pipeline rather than treating ordinary Git blame as the final answer.
+This extension finds likely bug-fix commits from their subjects, then traces the
+old code lines changed by each fix through Git history. It uses the group's
+existing Steps 1–5 mapper through `src.line_mapping.map_lines`.
 
-## Run it
+A line origin is a candidate introducing change. Optional regression testing
+can verify the first failing revision after a known passing revision. That is a
+commit-level result for one test and one history range; it does not establish
+that every changed line or file caused the bug.
 
-Requires Python 3.10+ and Git. Install the existing dependencies:
+## Setup
 
-```bash
-python -m pip install -r requirements.txt
-python bug_tracker.py /path/to/repository --ref main
-python bug_tracker.py /path/to/repository --fix FIX_SHA
-python bug_tracker.py /path/to/repository --fix FIX_SHA --format json --output report.json
+Use Python 3.10+ and Git. From the cloned repository, install the existing
+requirements. PowerShell does not need to activate the virtual environment:
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-`--fix` can be repeated. It deliberately overrides message classification, so
-you can analyze a verified fix with an uninformative commit message. Branch
-scanning examines up to 100 reachable commits by default; use `--limit 1000`
-for a larger scan. `--max-depth 500` bounds each line's history traversal.
-The repository argument must identify the repository directory, not an
-arbitrary directory elsewhere. No checkouts, fetches, or working-tree edits
-are performed by the analyzer.
+Use a complete Git clone when possible. A ZIP download has no commit history.
+The positional repository argument must point to a Git repository directory.
+The analyzer reads committed snapshots, so unfinished working-tree changes are
+not part of its results.
 
-The existing file-comparison command remains available:
+## Find likely fix commits
 
-```bash
-python main.py examples/filereader_old.txt examples/filereader_new.txt
+```powershell
+.\.venv\Scripts\python.exe bug_tracker.py . --ref origin/main --limit 200
+.\.venv\Scripts\python.exe bug_tracker.py . --ref origin/main --limit 200 --format json --output reports\main-bug-history.json
 ```
 
-## Algorithm
+The existing classifier checks commit subjects for repair verbs such as `fix`,
+`resolve`, and `correct`. A defect keyword such as `bug`, `crash`, or `error`
+strengthens the classification. Issue references are recorded but do not prove
+that a commit is a fix. Merge/revert subjects, documentation-only changes, and
+cosmetic subjects without defect keywords are excluded.
 
-1. Classify commit subjects using repair verbs with word boundaries. A defect
-   keyword strengthens the classification; issue references are recorded but
-   do not establish a fix by themselves. Exclude documentation-only changes,
-   cosmetic subjects, merge subjects, and reverts. The four slide examples
-   are covered by tests. Strength labels are rule descriptions, not calibrated
-   probabilities.
-2. Compare the fix with its parent using raw, case-sensitive text. Select the
-   old lines removed or replaced by the fix. Ignore blank and obvious whole-line
-   comment lines and recognized Python docstrings. Added lines have no previous line to trace.
-3. Apply Steps 1–5 to distinguish a repair from a move or line split with the
-   same text. Preserve raw text when deciding whether a mapping represents an
-   unchanged line: the mapper's lowercasing must not hide case-sensitive fixes.
-4. Trace each selected old line backward. Follow unchanged files directly;
-   use Git's rename detection and LHDiff mappings when the file changes.
-   A mapping only permits traversal when its original case-sensitive text
-   matches, or its split fragments reconstruct the old line. Similarity alone
-   does not establish that a change is non-semantic.
-5. Stop at the latest addition or substantive edit and report it as a candidate.
-   Root additions can be candidates. Merge boundaries, shallow history boundaries,
-   read failures, and depth exhaustion remain unresolved.
-6. Group results by candidate commit, ordered by supporting-line count with
-   deterministic SHA tie-breaking. This count measures evidence, not certainty.
+These rules can miss fixes and select unrelated changes. Select a known fix
+explicitly when its message is unclear:
 
-The approach follows the SZZ family of heuristics described in
-[SZZ Unleashed](https://arxiv.org/abs/1903.01742). Our extension uses LHDiff to
-follow line movement and splitting across file versions. It does not execute
-code or prove that a candidate caused the bug.
+```powershell
+.\.venv\Scripts\python.exe bug_tracker.py . --fix FIX_SHA --format json --output reports\fix-FIX_SHA.json
+```
 
-## Report contents
+`--fix` can be repeated. Explicit selection preserves the original classifier
+result and records that classification was overridden. `--limit` bounds scanned
+commits; `--max-depth` bounds each line's backward traversal. The defaults are
+100 and 500 respectively. A scan follows commits reachable from its chosen ref;
+run a separate scan for another branch when needed.
 
-The versioned JSON report includes the fix SHA and subject, classification
-reasons, issue IDs, candidate SHAs, supporting-line counts, original affected
-text, original file/line, candidate author/date/file/line, and each traversed
-mapping. Explicitly selected fixes retain their original classification and
-record the override. Unresolved lines and skipped files carry reasons.
-Text output is a compact summary of the same evidence.
+The original two-file comparison command still works:
 
-Results are deterministic for a fixed repository, options, and dependencies.
-Bounded caches reuse commit metadata, changed-file lists, file contents, and
-line mappings across affected lines and fixes. Git is invoked with argument
-arrays, read timeouts, disabled external diff/text conversion, and no shell
-interpolation. The analysis reads committed content, including when the working
-tree has uncommitted edits.
+```powershell
+.\.venv\Scripts\python.exe main.py examples/filereader_old.txt examples/filereader_new.txt
+```
+
+## What gets traced
+
+1. Compare the selected fix with its single parent. Read changed-file counts
+   and added/deleted text-line counts from Git. Read altered line numbers from
+   zero-context Git patches using the same diff algorithm.
+2. Store a record for every altered line in readable text files, including
+   documentation and comment changes. Binary files and unsupported encodings
+   carry an unreadable reason instead of fabricated line records.
+3. Select substantive old code lines as backward-tracing seeds. Blank lines,
+   obvious whole-line comments, recognized Python docstrings, and excluded files
+   do not become seeds. New fix lines link to mapped old-line evidence when
+   available; a new line without a predecessor has no direct backward trace.
+4. Reuse Steps 1–5 to map file versions. Follow a predecessor only when it is
+   unique and its original text is preserved, or its split fragments reconstruct
+   the old line. Raw, case-sensitive text keeps normalization from hiding fixes.
+5. Report a mapped substantive edit, file addition, or root addition as a
+   candidate origin. Missing or multiple predecessor mappings stay unresolved.
+   Stop at merges, shallow boundaries, read failures, and depth limits.
+6. Group candidates by supporting old-line count with deterministic SHA ties.
+   Supporting-line counts measure evidence, not confidence probabilities.
+
+The method belongs to the SZZ family of bug-introducing change heuristics. The
+LHDiff mapper helps it follow moves, renames, and line splits. The candidate
+stage does not execute the historical program.
+
+Commit metadata, snapshots, changes, forward/reverse mappings, and completed
+line traces use bounded caches. Unchanged file contents, including pure renames,
+use an identity mapping without running similarity scoring. The analyzer avoids
+mapping excluded files and files with no altered text lines.
+
+## Read the report
+
+JSON schema version 2 stores the configuration, shallow-history flag, examined
+and skipped commit counts, and selected fix reports.
+
+| Field in a fix report | Meaning |
+| --- | --- |
+| `fix_commit`, `parent_commit` | Exact versions compared |
+| `classification` | Keyword reasons, strength, and issue references |
+| `summary` | Changed-file, text-line, tracing, and unreadable-file counts |
+| `files` | Every file changed by the fix, including excluded files |
+| `files[].old_path`, `new_path` | Paths before and after the fix |
+| `files[].lines_added`, `lines_deleted` | Git text counts; `null` for binary files |
+| `files[].altered_lines` | Raw altered text, side, line number, mapping, and status |
+| `altered_lines[].evidence_ids` | References to detailed old-line traces |
+| `evidence[].origin` | Candidate origin or unresolved history boundary |
+| `origin.trace` | Traversed mappings, both revisions, paths, line numbers, and text |
+| `origin.unchanged_commits_skipped` | Traversed commits that did not change the file |
+| `verification` | Optional regression-test results; `not_run` by default |
+
+All line numbers are one-based. In an `old` row, `mapped_lines` refers to the fix
+version; in a `new` row it refers to the parent version. A replacement normally
+has an old-side deletion row and a new-side addition row. They are the two sides
+of the edit, not two independently established bugs.
+
+Summary line totals include all changed text files, even if tracing excludes
+that file type. Binary files count toward `files_changed` and `binary_files`,
+but do not contribute numeric line totals. Read failures are reported separately.
+Use JSON for full text and trace details; terminal output provides a compact view.
+
+Use a distinct output filename for each report you want to retain. Reusing an
+output path replaces the previous report. The output directory is created if
+necessary; no database is required.
+
+## Verify when the bug first appears
+
+Supply a bug-specific regression test and a known passing revision. Keep the
+test outside the historical checkout so it remains available at older commits.
+The command runs with the disposable historical repository as its current
+working directory. Load the code under test from that directory rather than
+from your current source tree. `BUG_HISTORY_REVISION` contains the tested SHA.
+
+The test must use these exit codes:
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Expected behavior passes |
+| `1` | This particular bug is reproduced |
+| `125` | This revision cannot be tested, such as missing dependencies |
+| Other | Test or infrastructure error |
+
+Use an absolute interpreter path and absolute test-script path because the
+working directory changes during verification. For PowerShell:
+
+```powershell
+$python = (Resolve-Path ".\.venv\Scripts\python.exe").Path
+$fixSha = "REPLACE_WITH_FIX_SHA"
+$goodSha = "REPLACE_WITH_KNOWN_PASSING_SHA"
+& $python bug_tracker.py . --fix $fixSha --verify-good $goodSha --format json --output reports\verified-bug.json --test-command $python "C:\BugHistoryTests\check_bug.py"
+```
+
+Put `--test-command` last: all remaining arguments belong to that command.
+Verification requires exactly one explicit fix. Use `--verify-limit` and
+`--test-timeout` before `--test-command` to change the defaults of 200 commits
+and 60 seconds per test execution.
+
+The verifier creates a disposable shared clone, then resets and cleans only
+that clone between tests. The original checkout and unfinished edits remain
+untouched. It checks that the known-good revision and fix pass, and that the fix
+parent fails. It then tests revisions chronologically, stopping at the first
+failure. Results are cached so a revision is not tested twice.
+
+Chronological scanning can detect an earlier failure even when the behavior
+later passed and then failed again. It takes up to one test execution per
+revision in the selected range, plus the endpoint checks. A short, relevant
+range and a focused regression test keep verification practical.
+
+A successful result has `status: verified_first_failure`, a
+`first_failing_commit`, its `passing_parent`, and commit metadata. Untestable
+revisions before an observed failure prevent an exact first-failure claim.
+The report retains the tested outcomes and the tail of each test's output.
+
+This version requires a single-parent chain from the supplied good revision
+through the fix parent. Merge boundaries and incomplete ranges remain
+unresolved. "First" applies only after the supplied good revision; earlier
+history is outside the claim. Test outcomes depend on the provided regression
+check and environment. They do not automatically prove line-level causality.
 
 ## Indentation policy
 
-The default preserves whitespace for one-to-one mappings. In Python, YAML,
-Makefiles, or other indentation-sensitive input, a whitespace edit can introduce
-a defect. For histories where outer whitespace edits are known to be cosmetic:
+The default preserves outer whitespace for one-to-one mappings because
+indentation can change program behavior. Enable `--ignore-indentation` only
+when those edits are known to be cosmetic. Case and internal whitespace remain
+significant. Split comparisons join trimmed fragments with spaces, which is
+still a textual approximation of equivalence.
 
-```bash
-python bug_tracker.py /path/to/repository --fix FIX_SHA --ignore-indentation
+## Validate it
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m scripts.evaluate_bug_tracking
 ```
 
-This option trims leading/trailing whitespace for comparison but preserves case
-and internal whitespace. Split tracing joins trimmed fragments with spaces;
-that remains a text-based approximation, not a language-level equivalence check.
+The tests construct real temporary Git histories with known origins. They cover
+classification, multiple origins, movement, splits, renames, case and indentation,
+addition-only fixes, deletion, missing/ambiguous mappings, raw statistics,
+Unicode separators, binary/encoding errors, history boundaries, saved JSON,
+regression verification, and preservation of the original working tree.
 
-## Validation and evaluation
+The separate evaluation combines five source extensions with five patterns:
+direct edit, move, indentation, split, and rename. It currently returns 25/25
+exact candidate-set matches, compared with 10/25 for basic `git blame` without
+`-w`, `-M`, or `-C`. This is a controlled synthetic regression dataset. It is
+not a real-world accuracy estimate or the course's separate 25-file line-mapping
+benchmark. The existing evaluation script can regenerate the detailed results.
 
-```bash
-python -m unittest discover -s tests -v
-python -m scripts.evaluate_bug_tracking --output docs/bug_tracking_evaluation.json
+A real repository example is the import-fix commit `0f1829b`:
+
+```powershell
+.\.venv\Scripts\python.exe bug_tracker.py . --fix 0f1829b --format json --output reports\import-fix.json
 ```
 
-The integration tests construct actual temporary Git repositories, then assert
-known fix-to-introducing-commit relationships. They cover classification, issue
-references, multiple candidates, reorderings, indentation policies, splits,
-renames with spaces, case changes, deletion, addition-only fixes, merge and
-shallow boundaries, depth limits, binary/encoding errors, invalid input, JSON
-output, and working-tree preservation.
+The reference run reports six changed files, 14 added text lines, nine deleted
+text lines, and three traced code lines pointing to `f8562d4` as a candidate
+origin. Regression verification is not enabled by this command.
 
-The evaluation constructs **25 synthetic histories**, combining five source
-extensions with five transformations: direct edit, move, indentation, split,
-and rename. The introducing commit is known by construction. The metric is an
-exact match of the returned candidate set against that commit. Indentation is
-explicitly generated as non-semantic, so the evaluation enables
-`ignore_indentation=True`.
+## Remaining limits
 
-The recorded result is **25/25** for the LHDiff-assisted tracker and **10/25**
-for basic `git blame --line-porcelain`, without `-w`, `-M`, or `-C`. This is a
-narrow baseline and a regression dataset. It is not a comparison against all
-SZZ variants, a real-world accuracy estimate, or a substitute for the course's
-separate 25-file line-mapping benchmark. `docs/bug_tracking_evaluation.json`
-contains each case's result.
+Keyword selection and line similarity are heuristics. A fix can include
+unrelated edits. Addition-only defects, missing code, cross-file moves, line
+merges, and semantic refactoring may not have a reliable backward line trace.
+Git rename detection can treat a large simultaneous rewrite as deletion and
+addition. Generic comment filtering is limited and may retain noise.
 
-## Limits and interpretation
-
-- Commit subjects can misclassify fixes or miss fixes. Use explicit `--fix`
-  input after manual inspection when accurate labels matter.
-- A fix may contain unrelated changes; all selected old code lines are traced.
-  Supporting lines can therefore implicate unrelated commits.
-- Addition-only fixes, missing-code defects, cross-file code moves, line merges,
-  and semantic refactorings are not reliably resolved. Renames use Git's default
-  similarity threshold; major simultaneous rewrites may appear as delete/add.
-- Merge fixes are skipped. Tracing stops at merge commits rather than selecting
-  an arbitrary parent. A shallow repository can hide introducing history.
-- Generic comment filtering is intentionally limited. Multi-line comments,
-  embedded-language strings, and language-specific syntax may still contribute noise.
-  Actual Python docstrings are excluded when the old file parses successfully.
-  File filtering excludes common documentation/assets; it is not a language detector.
-- The existing mapper is heuristic. Ambiguous duplicate lines or imperfect
-  split mappings can misattribute history. Trace paths are provided for review.
-- Cached full-file comparisons can be costly on very large files. Depth/scan
-  limits bound traversal; caches bound retained entries, not individual file size.
-- Rankings and author fields describe Git evidence. They do not establish fault
-  or developer responsibility.
+Caches bound retained entries, not individual file size. Large files and long
+ranges can still be expensive. Candidate rankings and author fields describe
+Git evidence; they do not establish developer responsibility.
