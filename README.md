@@ -111,7 +111,7 @@ Code: `src/detect_line_split.py`
 
 ## Setup
 
-Requires Python 3.9+.
+Requires Python 3.10+.
 
 ```bash
 cd COMP-3110-GroupProject
@@ -234,7 +234,7 @@ splits = detect_line_splits(
 Still to do (project goals, slides 53–55):
 
 - **Goal 2:** Evaluate the tool on a new dataset of at least 25 files, plus the old dataset
-- **Goal 3:** Extend the tool to find bug-introducing changes from bug-fix commits
+- **Goal 3:** Evaluate the bug-history extension below on additional real bug fixes
 
 ## Bug-tracking extension
 
@@ -248,7 +248,17 @@ python -m unittest discover -s tests -v
 ```
 
 Reports include candidate commits, original affected lines, classification
-reasons, and history-tracing evidence. Results are candidates for review, not
-proof of bug causation. See [the guide](docs/BUG_TRACKING.md) for the algorithm,
-options, evaluation, and limits, and [the repository review](docs/REPOSITORY_REVIEW.md)
-for branch and integration findings.
+reasons, changed-file and line counts, and a record for each altered text line.
+JSON reports also store the historical paths, line mappings, authors, and dates.
+An optional regression test can verify the first failing revision within a
+supplied single-parent history range:
+
+```bash
+python bug_tracker.py /path/to/repository --fix FIX_SHA --verify-good GOOD_SHA --format json --output verified.json --test-command python /absolute/path/check_bug.py
+```
+
+Line origins remain candidates for review. Verification establishes when the
+supplied test first fails in the selected range; it does not prove that every
+altered line caused the bug. See [the guide](docs/BUG_TRACKING.md) for setup,
+PowerShell commands, report fields, verification, and limits. The earlier
+[repository review](docs/REPOSITORY_REVIEW.md) records the original branch snapshot.
