@@ -17,6 +17,7 @@ SPLIT_THRESHOLD = 0.8   # joined group vs. the old line
 PIECE_THRESHOLD = 0.65  # one piece vs. its part of the old line
 MAX_GROUP = 40          # most lines in one split
 MAX_SKIPS = 2           # most unrelated lines allowed between pieces
+ANCHOR_MIN_REST = 8     # shortest leftover worth matching to a neighbour line
 
 _WHITESPACE = re.compile(r"\s+")
 _CLOSER_ONLY = re.compile(r"^[)\]}]+[,;:]*$")
@@ -243,7 +244,127 @@ def find_groups(old_lines, new_lines, unmapped_old, unmapped_new,
         used_old.add(old_no)
         used_new.update(group)
 
+    add_anchored_neighbours(groups, old_lines, new_lines, step4_matches,
+                            set(unmapped_new))
     return dict(sorted(groups.items()))
+
+
+def best_prefix_end(piece, text):
+    """Where the part of `text` that best matches `piece` ends."""
+    row = levenshtein_row(piece, text, len(piece) + len(text))
+    return min(range(len(row)), key=lambda j: (row[j], abs(j - len(piece))))
+
+
+def add_anchored_neighbours(groups, old_lines, new_lines, step4_matches, free_new):
+    """Extend a Step 4 match with the next new line when it holds the rest.
+
+    A split or merge with edits can score too low as a whole, but if Step 4
+    already matched one piece, the leftover text should match the next line.
+    """
+    used_new = {n for group in groups.values() for n in group}
+    for old_no, partner in step4_matches.items():
+        if old_no in groups or partner in used_new:
+            continue
+        old, piece = old_lines[old_no - 1], new_lines[partner - 1]
+        if not old or not piece:
+            continue
+
+        # The leftover can come after the matched piece or before it.
+        for neighbour, flip in ((partner + 1, False), (partner - 1, True)):
+            if neighbour not in free_new or neighbour in used_new:
+                continue
+            nxt = new_lines[neighbour - 1]
+            if not nxt:
+                continue
+            a, b, c = (old[::-1], piece[::-1], nxt[::-1]) if flip else (old, piece, nxt)
+            rest = a[best_prefix_end(b, a):]
+            if len(rest) < ANCHOR_MIN_REST or len(rest) < 0.2 * len(a):
+                continue
+            if similarity(rest, c[-len(rest):]) >= SPLIT_THRESHOLD:
+                groups[old_no] = sorted([partner, neighbour])
+                used_new.update(groups[old_no])
+                break
+
+
+def find_rewraps(old_lines, new_lines, unmapped_old, unmapped_new,
+                 step4_matches, groups, threshold):
+    """Two old lines re-wrapped over several new lines.
+
+    E.g. a long call reformatted so the first old line now ends partway
+    through a new line, which both old lines then share.
+    """
+    used_new = {n for group in groups.values() for n in group}
+    free_old = (set(unmapped_old) | set(step4_matches)) - set(groups)
+    free_new = (set(unmapped_new) | set(step4_matches.values())) - used_new
+
+    proposals = []
+    for first_no in sorted(free_old):
+        second_no = first_no + 1
+        if second_no not in free_old:
+            continue
+        first, second = old_lines[first_no - 1], old_lines[second_no - 1]
+        if not first or not second:
+            continue
+        text = first + second
+
+        for start in sorted(free_new):
+            if not new_lines[start - 1]:
+                continue
+            group, score = best_length_group(text, new_lines, start, free_new, threshold)
+            group = [n for n in group if new_lines[n - 1]]
+            # Fewer new lines than three would be a merge, not a re-wrap.
+            if len(group) < 3 or score <= threshold:
+                continue
+
+            # Find where the first old line ends inside the joined new lines.
+            joined = "".join(new_lines[n - 1] for n in group)
+            cut = best_prefix_end(first, joined)
+            starts, pos = [], 0
+            for n in group:
+                starts.append(pos)
+                pos += len(new_lines[n - 1])
+            # A cut on a line boundary is two one-to-one matches, not a re-wrap.
+            if cut in starts or cut >= len(joined):
+                continue
+            # Each old line has to match its own part, not just the pair overall.
+            if (similarity(first, joined[:cut], threshold) <= threshold
+                    or similarity(second, joined[cut:], threshold) <= threshold):
+                continue
+            first_part = [n for n, s in zip(group, starts) if s < cut]
+            second_part = [n for n, s in zip(group, starts)
+                           if s + len(new_lines[n - 1]) > cut]
+            proposals.append((score, first_no, first_part, second_part))
+
+    proposals.sort(key=lambda p: (-p[0], p[1], p[2][0]))
+    used_old = set()
+    found = {}
+    for score, first_no, first_part, second_part in proposals:
+        lines = set(first_part) | set(second_part)
+        if {first_no, first_no + 1} & used_old or lines & used_new:
+            continue
+        found[first_no], found[first_no + 1] = first_part, second_part
+        used_old.update((first_no, first_no + 1))
+        used_new.update(lines)
+
+    # The second old line can also end a split that was already found.
+    for old_no, group in sorted({**groups, **found}.items()):
+        nxt = old_no + 1
+        if nxt not in free_old or nxt in used_old or nxt in found or not old_lines[nxt - 1]:
+            continue
+        old, joined = old_lines[old_no - 1], "".join(new_lines[n - 1] for n in group)
+        both = similarity(old + old_lines[nxt - 1], joined, threshold)
+        if both < threshold or both <= similarity(old, joined):
+            continue
+        cut = best_prefix_end(old, joined)
+        end = 0
+        for n in group:
+            end += len(new_lines[n - 1])
+            if end > cut:
+                break
+        if end - len(new_lines[n - 1]) < cut:  # the old line ends inside line n
+            found[nxt] = [m for m in group if m >= n]
+            used_old.add(nxt)
+    return found
 
 
 def detect_line_splits(
@@ -255,14 +376,14 @@ def detect_line_splits(
     threshold: float = SPLIT_THRESHOLD,
 ) -> dict[int, list[int]]:
     """Return {old line: [new lines]} for each split."""
-    return find_groups(
-        [compact(l) for l in old_raw],
-        [compact(l) for l in new_raw],
-        unmapped_old,
-        unmapped_new,
-        step4_matches or {},
-        threshold,
-    )
+    old_lines = [compact(l) for l in old_raw]
+    new_lines = [compact(l) for l in new_raw]
+    step4_matches = step4_matches or {}
+    groups = find_groups(old_lines, new_lines, unmapped_old, unmapped_new,
+                         step4_matches, threshold)
+    groups.update(find_rewraps(old_lines, new_lines, unmapped_old, unmapped_new,
+                               step4_matches, groups, threshold))
+    return dict(sorted(groups.items()))
 
 
 def detect_line_merges(
