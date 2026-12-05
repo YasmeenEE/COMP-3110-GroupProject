@@ -1,18 +1,24 @@
 """
-Task 3: evaluate the LHDiff line mapper (Steps 1-5) against an XML oracle.
+Evaluate the LHDiff line mapper (Steps 1-5) against XML ground-truth oracles.
 
-Run from the repository root:
+Run from the repository root (both datasets, summary table):
     python scripts/evaluate_mapping.py
+
+Single dataset:
     python scripts/evaluate_mapping.py --dataset datasets/provided/eclipseTest \
         --name "Provided dataset"
+    python scripts/evaluate_mapping.py --dataset dataset --name "New dataset"
 
-Dataset layout (instructor's eclipseTest format):
+Detailed per-dataset breakdown:
+    python scripts/evaluate_mapping.py --detailed
+
+Dataset layout (eclipseTest / custom format):
     Name.xml          ground truth, one <VERSION NUMBER="k"> per version
-    Name_1.java       original file (ORIG line numbers refer to this file)
-    Name_k.java       version k (NEW line numbers refer to this file)
+    Name_1.*          original file (ORIG line numbers refer to this file)
+    Name_k.*          version k (NEW line numbers refer to this file)
 
-Version 1 maps Name_1.java to itself (an identity sanity check); every other
-version k maps Name_1.java -> Name_k.java.
+Version 1 maps Name_1 to itself (an identity sanity check); every other
+version k maps Name_1 -> Name_k.
 
 Scoring (one ground-truth mapping = one <LOCATION> element):
     expected = {NEW} plus any <ALT NEW=..> (ALT marks a line split), or {-1}
@@ -173,6 +179,21 @@ def table_line(label: str, rows: list[dict], width: int = 34) -> str:
     return f"{label:<{width}}{t:>7}{c:>9}{i:>11}{a:>11.2f}%"
 
 
+def summary_table(sections: list[tuple[str, list[dict]]]) -> str:
+    """Assignment-style overview: Dataset | Total | Correct | Incorrect | Accuracy."""
+    head = f"{'Dataset':<22}{'Total':>8}{'Correct':>10}{'Incorrect':>12}{'Accuracy':>12}"
+    lines = [
+        "Example evaluation results:",
+        "",
+        head,
+        "-" * len(head),
+    ]
+    for label, rows in sections:
+        t, c, i, a = tally(rows)
+        lines.append(f"{label:<22}{t:>8}{c:>10}{i:>12}{a:>11.2f}%")
+    return "\n".join(lines)
+
+
 def report(rows: list[dict], name: str) -> str:
     head = f"{'Dataset':<34}{'Total':>7}{'Correct':>9}{'Incorrect':>11}{'Accuracy':>12}"
     changed = [r for r in rows if r["version"] != 1]
@@ -252,17 +273,57 @@ def report(rows: list[dict], name: str) -> str:
 
 def main(argv: list[str]) -> int:
     root = Path(__file__).resolve().parents[1]
+    provided = root / "datasets/provided/eclipseTest"
+    new_dataset = root / "dataset"
+
     p = argparse.ArgumentParser(description=__doc__.split("\n")[1])
-    p.add_argument("--dataset", type=Path, default=root / "datasets/provided/eclipseTest")
-    p.add_argument("--name", default="Provided dataset")
+    p.add_argument(
+        "--dataset",
+        type=Path,
+        help="evaluate only this dataset directory (default: both provided + new)",
+    )
+    p.add_argument("--name", default=None, help="label used with --dataset")
+    p.add_argument(
+        "--detailed",
+        action="store_true",
+        help="also print the full per-dataset breakdown after the summary table",
+    )
     args = p.parse_args(argv)
 
-    rows = evaluate(args.dataset)
-    if not rows:
+    # Single-dataset mode (legacy / focused runs)
+    if args.dataset is not None:
+        name = args.name or args.dataset.name
+        rows = evaluate(args.dataset)
+        if not rows:
+            print("no ground-truth mappings found", file=sys.stderr)
+            return 1
+        print(summary_table([(name, rows)]))
+        if args.detailed:
+            print()
+            print(report(rows, name))
+        return 0
+
+    # Default: both datasets + combined row
+    provided_rows = evaluate(provided)
+    new_rows = evaluate(new_dataset)
+    if not provided_rows and not new_rows:
         print("no ground-truth mappings found", file=sys.stderr)
         return 1
 
-    print(report(rows, args.name))
+    combined = provided_rows + new_rows
+    print(summary_table([
+        ("Provided dataset", provided_rows),
+        ("New dataset", new_rows),
+        ("Combined dataset", combined),
+    ]))
+
+    if args.detailed:
+        if provided_rows:
+            print()
+            print(report(provided_rows, "Provided dataset"))
+        if new_rows:
+            print()
+            print(report(new_rows, "New dataset"))
     return 0
 
 

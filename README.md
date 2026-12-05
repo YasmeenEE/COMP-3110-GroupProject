@@ -145,21 +145,34 @@ Accuracy (%) = correct mappings / total ground-truth mappings × 100
 ### Run Task 2
 
 ```bash
-# Provided Eclipse dataset (default)
+# Both datasets (default) — prints Provided / New / Combined summary table
 python scripts/evaluate_mapping.py
 
-# Same dataset, explicit path/name
+# Same, plus full per-dataset breakdown
+python scripts/evaluate_mapping.py --detailed
+
+# One dataset only
 python scripts/evaluate_mapping.py \
   --dataset datasets/provided/eclipseTest \
   --name "Provided dataset"
-
-# Custom multi-language dataset
 python scripts/evaluate_mapping.py \
   --dataset dataset \
-  --name "Custom dataset"
+  --name "New dataset"
 
 # Spot-check one pair with the CLI mapper
 python main.py dataset/RequestsApi_1.py dataset/RequestsApi_2.py
+```
+
+Default output shape:
+
+```text
+Example evaluation results:
+
+Dataset                  Total   Correct   Incorrect    Accuracy
+----------------------------------------------------------------
+Provided dataset           ...       ...         ...      xx.xx%
+New dataset                ...       ...         ...      xx.xx%
+Combined dataset           ...       ...         ...      xx.xx%
 ```
 
 Write-up of provided-dataset accuracy and error analysis: [`docs/EVALUATION.md`](docs/EVALUATION.md).  
@@ -253,3 +266,6 @@ requirements.txt
 | Step 4 match threshold | `0.45` | `resolve_conflicts.THRESHOLD` |
 | Step 5 split/merge threshold | `0.8` | `detect_line_split.SPLIT_THRESHOLD` |
 | Context window | `4` lines above/below | `context_extractor.extract_context` |
+
+---
+
