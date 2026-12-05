@@ -55,15 +55,23 @@ def _format_merges(merges: dict[int, list[int]], replaced: dict[int, int]) -> st
 
 
 def _format_final(
+    old_count: int,
     mapping: dict[int, int],
     splits: dict[int, list[int]],
     merges: dict[int, list[int]],
 ) -> str:
-    """One old-new pair per line. A split or merge gives a pair per line."""
-    pairs = list(mapping.items())
-    pairs += [(o, n) for o, group in splits.items() for n in group]
-    pairs += [(o, n) for n, group in merges.items() for o in group]
-    return "\n".join(f"{o}-{n}" for o, n in sorted(pairs))
+    """Every old line with its new line(s), or -1 if it has none."""
+    new_lines = {o: [n] for o, n in mapping.items()}
+    new_lines.update(splits)
+    for n, group in merges.items():
+        for o in group:
+            new_lines[o] = [n]
+
+    rows = [f"{'Old file line':<20}New file line"]
+    for old_no in range(1, old_count + 1):
+        new = new_lines.get(old_no, [-1])
+        rows.append(f"{old_no:<20}{', '.join(map(str, new))}")
+    return "\n".join(rows)
 
 
 def _main(argv: list[str]) -> int:
@@ -163,7 +171,7 @@ def _main(argv: list[str]) -> int:
     print(_format_merges(merges, merge_replaced) or "  (none)")
 
     print("\n# Final mapping (old-new):")
-    print(_format_final(res.mapping, splits, merges) or "  (none)")
+    print(_format_final(len(old_raw), res.mapping, splits, merges))
     print("\n# Still unmatched (old / deleted):")
     print("  " + (", ".join(map(str, still_left)) or "(empty)"))
     print("# Still unmatched (new / added):")
