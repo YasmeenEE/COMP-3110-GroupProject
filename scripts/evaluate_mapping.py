@@ -238,9 +238,6 @@ def report(rows: list[dict], name: str) -> str:
     for (f, v), rs in sorted(groups.items(), key=lambda kv: (kv[0][0].lower(), kv[0][1])):
         t, c, i, a = tally(rs)
         out.append(f"  {f:<34}{v:>4}{t:>7}{c:>9}{i:>11}{a:>11.2f}%")
-    out.append("")
-    out.append("A mapping is correct only if the predicted set of new lines equals the")
-    out.append("expected set (NEW plus any ALT). Predicted -1 is correct only when NEW=-1.")
     return "\n".join(out)
 
 
