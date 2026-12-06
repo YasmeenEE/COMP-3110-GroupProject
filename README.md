@@ -225,7 +225,6 @@ scripts/
 dataset/                     Custom ground-truth pairs
 datasets/provided/eclipseTest/  Instructor dataset
 examples/                    Small demo old/new files
-tests/                       Unit tests (esp. bug tracking)
 docs/                        Evaluation & bug-tracking write-ups
 requirements.txt
 ```
