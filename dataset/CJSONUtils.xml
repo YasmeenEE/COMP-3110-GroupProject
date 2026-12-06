@@ -1,8 +1,6 @@
 <TEST NAME="TEST5" FILE="cJSON_Utils.c">
-<!-- Source: https://github.com/DaveGamble/cJSON/commit/491cf029b29ad819da210df05d14ed7dae4116c1 -->
-<!-- Version 1 = parent of that commit, version 2 = that commit -->
 
- <VERSION NUMBER="1" CHECKED="TRUE">
+  <VERSION NUMBER="1" CHECKED="TRUE">
     <LOCATION ORIG="5" NEW="5" />
     <LOCATION ORIG="113" NEW="113" />
     <LOCATION ORIG="118" NEW="118" />
@@ -13,23 +11,23 @@
     <LOCATION ORIG="267" NEW="267" />
     <LOCATION ORIG="286" NEW="286" />
     <LOCATION ORIG="289" NEW="289" />
- </VERSION>
+  </VERSION>
 
- <VERSION NUMBER="2" CHECKED="TRUE">
-    <LOCATION ORIG="5" NEW="5" TYPE="same" />
-    <LOCATION ORIG="113" NEW="120" TYPE="same" />
-    <LOCATION ORIG="118" NEW="135" TYPE="merged" />
-    <LOCATION ORIG="119" NEW="127" TYPE="split">
+  <VERSION NUMBER="2" CHECKED="TRUE">
+    <LOCATION ORIG="5" NEW="5" />
+    <LOCATION ORIG="113" NEW="120" />
+    <LOCATION ORIG="118" NEW="135" />
+    <LOCATION ORIG="119" NEW="127">
       <ALT NEW="128" />
       <ALT NEW="133" />
     </LOCATION>
-    <LOCATION ORIG="121" NEW="130" TYPE="split">
+    <LOCATION ORIG="121" NEW="130">
       <ALT NEW="131" />
     </LOCATION>
-    <LOCATION ORIG="122" NEW="132" TYPE="modified" />
-    <LOCATION ORIG="124" NEW="135" TYPE="merged" />
-    <LOCATION ORIG="267" NEW="278" TYPE="modified" />
-    <LOCATION ORIG="286" NEW="7" TYPE="moved" />
-    <LOCATION ORIG="289" NEW="10" TYPE="moved" />
- </VERSION>
+    <LOCATION ORIG="122" NEW="132" />
+    <LOCATION ORIG="124" NEW="135" />
+    <LOCATION ORIG="267" NEW="278" />
+    <LOCATION ORIG="286" NEW="7" />
+    <LOCATION ORIG="289" NEW="10" />
+  </VERSION>
 </TEST>
