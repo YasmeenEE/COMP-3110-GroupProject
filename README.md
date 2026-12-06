@@ -87,34 +87,6 @@ python main.py examples/filereader_old.txt examples/filereader_new.txt --show-no
 
 Output includes unchanged pairs (`old-new`), left/right unresolved lists, top SimHash candidates, Step 4 matches, splits/merges, and the final mapping table.
 
-**Library usage:**
-
-```python
-from src import (
-    detect_unchanged,
-    generate_candidates,
-    resolve_conflicts,
-    detect_line_splits,
-    detect_line_merges,
-)
-from src.line_mapping import map_lines
-
-old = open("examples/filereader_old.txt").read().splitlines()
-new = open("examples/filereader_new.txt").read().splitlines()
-
-# One-shot mapping (Steps 1–5; returns {old_line: [new_line(s)]})
-print(map_lines(old, new))
-
-# Or step by step:
-res = detect_unchanged(old, new)
-cands = generate_candidates(old, new, res.left_list, res.right_list)
-matches = resolve_conflicts(old, new, candidates=cands)
-still_left = [o for o in res.left_list if o not in matches]
-still_right = [n for n in res.right_list if n not in matches.values()]
-splits = detect_line_splits(old, new, still_left, still_right, step4_matches=matches)
-```
-
-Public exports are listed in `src/__init__.py`. Detailed Step 1–3 notes: `TASK1_IMPLEMENTATION_MAP.md`.
 
 ---
 
