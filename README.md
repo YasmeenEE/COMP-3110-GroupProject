@@ -151,8 +151,7 @@ New dataset                ...       ...         ...      xx.xx%
 Combined dataset           ...       ...         ...      xx.xx%
 ```
 
-Write-up of provided-dataset accuracy and error analysis: [`docs/EVALUATION.md`](docs/EVALUATION.md).  
-Custom dataset design notes: [`dataset/README.md`](dataset/README.md).
+
 
 ---
 
