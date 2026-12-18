@@ -52,6 +52,7 @@ from src import (  # noqa: E402
     generate_candidates,
     resolve_conflicts,
     detect_line_splits,
+    detect_line_merges,
 )
 
 
@@ -72,11 +73,16 @@ def map_lines(old: list[str], new: list[str]) -> tuple[dict[int, list[int]], dic
     used = set(step4.values())
     still_right = [n for n in res.right_list if n not in used]
     splits = detect_line_splits(old, new, still_left, still_right, step4_matches=step4)
+    merges = detect_line_merges(old, new, still_left, still_right, step4_matches=step4)
 
     result: dict[int, list[int]] = {o: [n] for o, n in res.mapping.items()}
     for o, n in step4.items():
         result[o] = [n]
         step[o] = "step4_similarity"
+    for n, group in merges.items():  # a merge replaces the Step 4 matches
+        for o in group:
+            result[o] = [n]
+            step[o] = "step5_merge"
     for o, group in splits.items():  # a split replaces the Step 4 match
         result[o] = sorted(group)
         step[o] = "step5_split"
@@ -260,7 +266,7 @@ def report(rows: list[dict], name: str) -> str:
     by_step = defaultdict(list)
     for r in rows:
         by_step[r["mapped_by"]].append(r)
-    for k in ("step2_unchanged", "step4_similarity", "step5_split", "unmapped"):
+    for k in ("step2_unchanged", "step4_similarity", "step5_split", "step5_merge", "unmapped"):
         if by_step[k]:
             out.append("  " + table_line(k, by_step[k], 32))
     out.append("")
