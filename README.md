@@ -2,7 +2,7 @@
 
 Python implementation of **LHDiff**: compare two versions of a file, map corresponding lines, evaluate accuracy on datasets, and (optionally) trace bug-fix lines backward through Git history to find candidate bug-introducing changes.
 
-Requires **Python 3.10+** and Git (for Task 3).
+Requires **Python 3.10+** and Git (for the bonus task).
 
 ```bash
 cd COMP-3110-GroupProject
@@ -15,13 +15,13 @@ Dependencies: `rapidfuzz`, `scikit-learn`.
 
 ---
 
-## Project overview (3 tasks)
+## Project overview (3 tasks + bonus)
 
 | Task | Goal | Entry points |
 |------|------|----------------|
 | **1** | Implement LHDiff (Steps 1–5 + output) | `main.py`, `src/` |
-| **2** | Dataset + accuracy evaluation | `dataset/`, `datasets/provided/eclipseTest/`, `scripts/evaluate_mapping.py` |
-| **3** | Identify bug-introducing changes | `bug_tracker.py`, `src/bug_tracking/` |
+| **2 and 3** | Dataset + accuracy evaluation | `dataset/`, `datasets/provided/eclipseTest/`, `scripts/evaluate_mapping.py` |
+| **Bonus** | Identify bug-introducing changes | `bug_tracker.py`, `src/bug_tracking/` |
 
 ---
 
@@ -90,16 +90,16 @@ Output includes unchanged pairs (`old-new`), left/right unresolved lists, top Si
 
 ---
 
-## Task 2: Dataset and evaluation
+## Tasks 2 and 3: Dataset and evaluation
 
 | Requirement | Where it lives |
 |-------------|----------------|
 | Collect real-world source files | `dataset/` (custom pairs from requests, gson, express, cJSON) and `datasets/provided/eclipseTest/` (instructor Eclipse/Java set) |
-| Create modifications | Real commits recorded in `dataset/README.md` (splits, merges, moves, deletes, renames, re-indents) |
+| Create modifications | Real commits from the four projects credited below (splits, merges, moves, deletes, renames, re-indents) |
 | Ground truth (manual line mappings) | `dataset/*.xml` and `datasets/provided/eclipseTest/*.xml` (`ORIG` / `NEW` / optional `<ALT>` for splits) |
 | Run evaluation | `scripts/evaluate_mapping.py` → runs Steps 1–5 via local `map_lines()` |
 | Measure accuracy | `classify()`, `tally()`, `report()` — correct vs incorrect; error buckets: missed, spurious, wrong line, split mismatch |
-| Compare vs other tools | Results discussion in `docs/EVALUATION.md`; bug-tracking synthetic compare vs `git blame` in `scripts/evaluate_bug_tracking.py` |
+| Compare vs other tools | Bug-tracking synthetic compare vs `git blame` in `scripts/evaluate_bug_tracking.py` |
 
 ### Scoring (evaluator)
 
@@ -114,7 +114,7 @@ For each ground-truth `<LOCATION>`:
 Accuracy (%) = correct mappings / total ground-truth mappings × 100
 ```
 
-### Run Task 2
+### Run Tasks 2 and 3
 
 Pass **any number of dataset folders**; each gets a row, plus a **Combined** row when you pass more than one:
 
@@ -155,7 +155,7 @@ Combined dataset           ...       ...         ...      xx.xx%
 
 ---
 
-## Task 3: Identify bug-introducing changes
+## Bonus: Identify bug-introducing changes
 
 SZZ-style extension: find likely **bug-fix** commits, take fixed lines, track them **backward** with LHDiff (`map_lines`), and report candidate **bug-introducing** commits.
 
@@ -169,7 +169,7 @@ SZZ-style extension: find likely **bug-fix** commits, take fixed lines, track th
 | CLI + report output | `bug_tracker.py` | `main()`, `format_text()` |
 | Tests / synthetic evaluation | `tests/`, `scripts/evaluate_bug_tracking.py` | unittest suite; compare vs basic `git blame` |
 
-### Run Task 3
+### Run the bonus task
 
 ```bash
 # Scan a repo for likely fix commits (from a ref)
@@ -205,7 +205,7 @@ Full field reference, PowerShell notes, and limits: [`docs/BUG_TRACKING.md`](doc
 
 ```text
 main.py                      Task 1 CLI (Steps 1–5)
-bug_tracker.py               Task 3 CLI
+bug_tracker.py               Bonus CLI
 src/
   preprocessing.py           Step 1
   detect_unchanged.py        Step 2
@@ -218,10 +218,10 @@ src/
   context_similarity.py      TF-IDF cosine context
   detect_line_split.py       Step 5
   line_mapping.py            Reusable Steps 1–5 API
-  bug_tracking/              Task 3 package
+  bug_tracking/              Bonus package
 scripts/
-  evaluate_mapping.py        Task 2 accuracy evaluator
-  evaluate_bug_tracking.py   Task 3 synthetic evaluation
+  evaluate_mapping.py        Task 3 accuracy evaluator
+  evaluate_bug_tracking.py   Bonus synthetic evaluation
 dataset/                     Custom ground-truth pairs
 datasets/provided/eclipseTest/  Instructor dataset
 examples/                    Small demo old/new files
@@ -243,3 +243,12 @@ requirements.txt
 
 ---
 
+## References and credits
+
+- **LHDiff:** M. Asaduzzaman et al., *LHDiff: A Language-Independent Hybrid Approach for Tracking Source Code Lines*, ICSM 2013
+- **SimHash:** M. S. Charikar, 2002 (Step 3)
+- **Levenshtein distance:** V. I. Levenshtein, 1966 (Steps 4 and 5)
+- **SZZ:** J. Śliwerski et al., 2005 (bug-introducing changes)
+- **Libraries:** Python `difflib`, scikit-learn
+- **Instructor's dataset:** Eclipse evaluation dataset provided for the course
+- **Our dataset's source files:** [Requests](https://github.com/psf/requests), [Gson](https://github.com/google/gson), [Express](https://github.com/expressjs/express), [cJSON](https://github.com/DaveGamble/cJSON)
